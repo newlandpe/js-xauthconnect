@@ -2,16 +2,15 @@
 
 [![License: CSSM Unlimited License v2.0](https://img.shields.io/badge/License-CSSM%20Unlimited%20License%20v2.0-blue.svg?logo=opensourceinitiative)](LICENSE)
 
-Modern, secure, and easy-to-use OpenID Connect (OIDC) client for integrating your Node.js applications with an XAuthConnect identity provider. Built with TypeScript and powered by the robust `panva/openid-client` library, this package provides a seamless and secure way to implement "Login with XAuthConnect".
+TypeScript-first OpenID Connect (OIDC) / OAuth 2.0 client for integrating Node.js (>= 20) applications with [`xauthd`](https://github.com/xauth-ecosystem/xauthd) (formerly XAuthConnect). Built on top of [`openid-client`](https://github.com/panva/openid-client) v6.
 
-This library uses OIDC Discovery to automatically find the necessary endpoints from a single `issuer` URL, simplifying your configuration.
+## Features
 
-## Why use this library?
-
-- **Simple & Modern:** A clean, promise-based API that makes OIDC easy. Just provide your issuer URL, and the library handles the rest.
-- **Secure by Default:** Implements the Authorization Code Flow with PKCE for enhanced security.
-- **TypeScript Ready:** Fully typed for a better developer experience and fewer bugs.
-- **Extensible:** Built on top of `panva/openid-client`, so you can always access the underlying client for advanced use cases.
+- **OIDC Discovery & Manual Metadata:** Auto-discovers endpoints from `issuer/.well-known/openid-configuration` (with trailing-slash normalization) or accepts explicit `serverMetadata`.
+- **Stateless Authorization Requests:** Each `createAuthorizationUrl()` call generates isolated `state`, PKCE `codeVerifier` (`S256`), and OIDC `nonce` values safe for concurrent users.
+- **ID Token Verification:** Validates RS256 signatures via JWKS (`verifyIdTokenSignature`, enabled by default) along with `iss`, `aud`, and `nonce`.
+- **Dynamic Custom Scopes:** Defaults to `['openid', 'profile']` and exposes custom plugin scopes (such as `economy:balance`) via `user.getScope()`.
+- **Token Management:** Supports token refresh, introspection, and revocation using `application/x-www-form-urlencoded` client authentication matching `xauthd`.
 
 ## Installation
 
@@ -19,69 +18,114 @@ This library uses OIDC Discovery to automatically find the necessary endpoints f
 npm install js-xauthconnect openid-client
 ```
 
+Requires **Node.js 20+**. The package ships as native ESM (`"type": "module"`).
+
 ## Getting Started
 
 ### 1. Configuration
 
-Create a configuration object. You only need to provide the `issuer` URL for your XAuthConnect server, and the library will discover the rest of the endpoints.
-
 ```typescript
-import { XAuthConnect, XAuthConnectConfig } from 'js-xauthconnect';
+import { XAuthConnect } from 'js-xauthconnect';
 
-const config: XAuthConnectConfig = {
-    // The issuer URL is the base URL of your XAuthConnect server
-    // The library will look for the OIDC discovery document at `/.well-known/openid-configuration`
-    issuer: 'http://xauth-server.com/xauth', 
+const xauth = new XAuthConnect({
+    // Public web.issuer_url of your xauthd server
+    issuer: 'https://auth.example.com',
     clientId: 'your-client-id',
     clientSecret: 'your-client-secret',
-    redirectUri: 'https://your-redirect-uri.com',
-    scope: 'openid profile email',
-};
+    redirectUri: 'https://your-app.example.com/callback',
+    scope: ['openid', 'profile', 'economy:balance'],
+    // Set true only for local HTTP development against non-TLS xauthd
+    // allowInsecureRequests: true,
+});
 
-const xauth = new XAuthConnect(config);
+await xauth.initialize();
 ```
 
-### 2. Authorization Flow
+If your `xauthd` discovery document is not reachable from the app at startup, pass `serverMetadata` explicitly to skip OIDC discovery:
 
-Here is a basic example using Express and `express-session`.
+```typescript
+const xauth = new XAuthConnect({
+    issuer: 'https://auth.example.com',
+    clientId: 'your-client-id',
+    clientSecret: 'your-client-secret',
+    redirectUri: 'https://your-app.example.com/callback',
+    serverMetadata: {
+        issuer: 'https://auth.example.com',
+        authorization_endpoint: 'https://auth.example.com/authorize',
+        token_endpoint: 'https://auth.example.com/token',
+        userinfo_endpoint: 'https://auth.example.com/user',
+        introspection_endpoint: 'https://auth.example.com/introspect',
+        revocation_endpoint: 'https://auth.example.com/revoke',
+        jwks_uri: 'https://auth.example.com/jwks',
+    },
+});
+
+await xauth.initialize();
+```
+
+### 2. Authorization Flow (Express Example)
+
+Store `state`, `codeVerifier`, and `nonce` in the user's session for each login attempt — do not share them across requests.
 
 ```typescript
 import express from 'express';
 import session from 'express-session';
-import { generators } from 'openid-client';
+import { XAuthConnect } from 'js-xauthconnect';
 
 const app = express();
+app.use(
+    session({
+        secret: 'your-super-secret-key',
+        resave: false,
+        saveUninitialized: false,
+    }),
+);
 
-app.use(session({
-  secret: 'your-super-secret-key',
-  resave: false,
-  saveUninitialized: true,
-}));
-
-// Initialize the client once when your application starts
-xauth.initialize().catch(console.error);
-
-// 1. Redirect to the authorization server
-app.get('/login', (req, res) => {
-    const state = generators.random();
-    (req.session as any).state = state;
-    const authUrl = xauth.getAuthorizationUrl(state);
-    res.redirect(authUrl);
+const xauth = new XAuthConnect({
+    issuer: 'https://auth.example.com',
+    clientId: 'your-client-id',
+    clientSecret: 'your-client-secret',
+    redirectUri: 'https://your-app.example.com/callback',
+    scope: ['openid', 'profile', 'economy:balance'],
 });
 
-// 2. Handle the callback
+await xauth.initialize();
+
+// 1. Redirect user to xauthd
+app.get('/login', async (req, res) => {
+    const auth = await xauth.createAuthorizationUrl();
+    (req.session as any).oauth = {
+        state: auth.state,
+        codeVerifier: auth.codeVerifier,
+        nonce: auth.nonce,
+    };
+    res.redirect(auth.url);
+});
+
+// 2. Handle callback
 app.get('/callback', async (req, res) => {
-    const state = (req.session as any).state;
+    const oauth = (req.session as any).oauth;
+    if (!oauth) {
+        res.status(400).send('Missing OAuth session state.');
+        return;
+    }
+    delete (req.session as any).oauth;
 
     try {
-        // 3. Exchange code for tokens
-        const tokenSet = await xauth.handleCallback(req.originalUrl, state);
+        const tokens = await xauth.handleCallback(req.originalUrl, {
+            codeVerifier: oauth.codeVerifier,
+            expectedState: oauth.state,
+            expectedNonce: oauth.nonce,
+        });
 
-        // 4. Get user info
-        const userInfo = await xauth.getUserInfo(tokenSet);
-        const user = xauth.createResourceOwner(userInfo, tokenSet);
+        const user = await xauth.getUserInfo(tokens);
 
-        res.send(`<h1>Welcome, ${user.getNickname()}</h1><pre>${JSON.stringify(user.toArray(), null, 2)}</pre>`);
+        res.json({
+            id: user.getId(),
+            nickname: user.getNickname(),
+            balance: user.getScope('economy:balance'),
+            claims: user.toJSON(),
+        });
     } catch (err) {
         console.error(err);
         res.status(500).send('An error occurred during authentication.');
@@ -95,18 +139,32 @@ app.listen(3000, () => {
 
 ## API
 
-(See the source code for full method signatures and types)
+### `XAuthConnect`
 
 - `new XAuthConnect(config)`: Creates a new client instance.
-- `async initialize()`: Discovers the OIDC issuer and initializes the client. **Must be called before any other methods.**
-- `getAuthorizationUrl(state)`: Returns the authorization URL.
-- `async handleCallback(url, state)`: Handles the callback and returns a `TokenSet`.
-- `async getUserInfo(tokenSet)`: Fetches user info.
-- `createResourceOwner(userInfo, tokenSet)`: Creates a `XAuthConnectUser` instance.
-- `async introspectToken(token)`: Introspects a token.
-- `async revokeToken(token)`: Revokes a token.
-- `async refreshToken(tokenSet)`: Refreshes an access token.
-- `getEndSessionUrl(idTokenHint)`: Returns the logout URL.
+- `async initialize()`: Runs OIDC discovery (or applies `serverMetadata`) and returns the `openid-client` `Configuration`. **Must be called before other methods.**
+- `getConfiguration()`: Returns the initialized `openid-client` `Configuration` for advanced usage.
+- `async createAuthorizationUrl(options?)`: Returns `{ url, state, codeVerifier, nonce? }` for a single login attempt. Generates a random `nonce` automatically when `openid` is included in the requested scopes.
+- `async handleCallback(callbackUrl, options)`: Exchanges the authorization code for tokens and validates `state`, PKCE `code_verifier`, `nonce`, and the RS256 `id_token` signature via JWKS.
+- `async getUserInfo(tokensOrAccessToken, expectedSubject?)`: Fetches UserInfo claims (validating `sub` when a `TokenResponse` or `expectedSubject` is given) and returns an `XAuthConnectUser`.
+- `async refreshToken(refreshToken, parameters?)`: Exchanges a refresh token for a new token response.
+- `async introspectToken(token, tokenTypeHint?)`: Calls the introspection endpoint.
+- `async revokeToken(token, tokenTypeHint?)`: Revokes an access or refresh token.
+
+### `XAuthConnectUser`
+
+- `getId()`: Returns the `sub` claim.
+- `getNickname()`: Returns the player name using the fallback order `preferred_username` -> `name` -> `nickname` -> `sub`.
+- `getScope(scope)`: Returns a custom plugin scope claim (e.g. `economy:balance`).
+- `toJSON()`: Returns a shallow copy of all UserInfo claims.
+
+## Development
+
+```bash
+npm run typecheck
+npm run build
+npm test
+```
 
 ## Contributing
 
