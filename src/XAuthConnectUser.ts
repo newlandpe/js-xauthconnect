@@ -1,21 +1,31 @@
-import { UserinfoResponse } from 'openid-client';
+import type { UserInfoResponse } from 'openid-client';
 
 export class XAuthConnectUser {
-    protected response: UserinfoResponse;
+    private readonly response: UserInfoResponse;
 
-    constructor(response: UserinfoResponse) {
+    constructor(response: UserInfoResponse) {
         this.response = response;
     }
 
     public getId(): string | undefined {
-        return this.response.sub;
+        return typeof this.response.sub === 'string' ? this.response.sub : undefined;
     }
 
     public getNickname(): string | undefined {
-        return this.response.nickname;
+        for (const claim of ['preferred_username', 'name', 'nickname', 'sub'] as const) {
+            const value = this.response[claim];
+            if (typeof value === 'string') {
+                return value;
+            }
+        }
+        return undefined;
     }
 
-    public toArray(): UserinfoResponse {
-        return this.response;
+    public getScope(scope: string): unknown {
+        return this.response[scope];
+    }
+
+    public toJSON(): UserInfoResponse {
+        return { ...this.response };
     }
 }
