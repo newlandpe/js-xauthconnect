@@ -23,7 +23,7 @@
     "clean": "rm -rf dist .test-dist",
     "build": "tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests"
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js"
   },
   "keywords": [],
   "author": "Serhii Cherneha",
