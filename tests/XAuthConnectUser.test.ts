@@ -73,7 +73,7 @@ describe('XAuthConnectUser', () => {
         assert.deepEqual(copy, claims);
         assert.notEqual(copy, claims);
 
-        copy.preferred_username = 'Mutated';
+        (copy as Record<string, unknown>).preferred_username = 'Mutated';
         assert.equal(user.getNickname(), 'Alex');
         assert.deepEqual(JSON.parse(JSON.stringify(user)), claims);
     });
