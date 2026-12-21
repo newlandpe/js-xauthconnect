@@ -1,15 +1,42 @@
 {
   "name": "js-xauthconnect",
   "version": "1.0.0",
-  "main": "index.js",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "tsc"
+    "clean": "rm -rf dist .test-dist",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests"
   },
   "keywords": [],
   "author": "Serhii Cherneha",
   "license": "SEE LICENSE",
   "description": "A TypeScript-based OAuth 2.0 / OpenID Connect client for XAuthConnect, providing a simple and secure way to handle authentication in Node.js.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xauth-ecosystem/js-xauthconnect.git"
+  },
+  "homepage": "https://github.com/xauth-ecosystem/js-xauthconnect#readme",
+  "bugs": {
+    "url": "https://github.com/xauth-ecosystem/js-xauthconnect/issues"
+  },
   "dependencies": {
     "openid-client": "^6.8.1"
   },
