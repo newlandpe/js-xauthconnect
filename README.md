@@ -1,9 +1,9 @@
 # XAuthConnect for Node.js
 
-[![CI](https://github.com/xauth-ecosystem/js-xauthconnect/actions/workflows/ci.yml/badge.svg)](https://github.com/xauth-ecosystem/js-xauthconnect/actions/workflows/ci.yml)
+[![CI](https://github.com/newlandpe/js-xauthconnect/actions/workflows/ci.yml/badge.svg)](https://github.com/newlandpe/js-xauthconnect/actions/workflows/ci.yml)
 [![License: CSSM Unlimited License v2.0](https://img.shields.io/badge/License-CSSM%20Unlimited%20License%20v2.0-blue.svg?logo=opensourceinitiative)](LICENSE)
 
-TypeScript-first OpenID Connect (OIDC) / OAuth 2.0 client for integrating Node.js (>= 20) applications with [`xauthd`](https://github.com/xauth-ecosystem/xauthd) (formerly XAuthConnect). Built on top of [`openid-client`](https://github.com/panva/openid-client) v6.
+TypeScript-first OpenID Connect (OIDC) / OAuth 2.0 client for integrating Node.js (>= 20) applications with [`xauthd`](https://github.com/newlandpe/xauthd) (formerly XAuthConnect). Built on top of [`openid-client`](https://github.com/panva/openid-client) v6.
 
 ## Features
 
