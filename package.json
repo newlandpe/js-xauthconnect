@@ -31,11 +31,11 @@
   "description": "A TypeScript-based OAuth 2.0 / OpenID Connect client for XAuthConnect, providing a simple and secure way to handle authentication in Node.js.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xauth-ecosystem/js-xauthconnect.git"
+    "url": "git+https://github.com/newlandpe/js-xauthconnect.git"
   },
-  "homepage": "https://github.com/xauth-ecosystem/js-xauthconnect#readme",
+  "homepage": "https://github.com/newlandpe/js-xauthconnect#readme",
   "bugs": {
-    "url": "https://github.com/xauth-ecosystem/js-xauthconnect/issues"
+    "url": "https://github.com/newlandpe/js-xauthconnect/issues"
   },
   "dependencies": {
     "openid-client": "^6.9.1"
